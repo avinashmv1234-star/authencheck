@@ -1,0 +1,13 @@
+reviewText,rating,helpful,label,cleaned_text
+Worst headphones I ever bought. Broke in 3 days.,1.0,"[0, 1]",1,worst headphones i ever bought broke in 3 days
+Amazing product ever! Highly recommend to all!,5.0,"[0, 0]",1,amazing product ever highly recommend to all
+Didn't work at all. Waste of money.,1.0,"[0, 0]",1,didn t work at all waste of money
+Stopped working after a week. Poor quality.,1.0,"[0, 2]",1,stopped working after a week poor quality
+Toy broke within hours. Poor quality.,1.0,"[0, 0]",1,toy broke within hours poor quality
+Very bad toy. Broke immediately.,1.0,"[0, 1]",1,very bad toy broke immediately
+Material feels cheap. Not worth the price.,1.0,"[0, 0]",1,material feels cheap not worth the price
+Amazing product ever!! Best quality!!,5.0,"[0, 0]",1,amazing product ever best quality
+My cat ignored this toy completely. Waste of money.,1.0,"[0, 0]",1,my cat ignored this toy completely waste of money
+Fantastic read. Highly recommend for mystery lovers.,5.0,"[3, 4]",1,fantastic read highly recommend for mystery lovers
+Stopped charging after 2 days. Poor build quality.,1.0,"[0, 1]",1,stopped charging after 2 days poor build quality
+Very high quality mouse. Smooth and light.,5.0,"[0, 2]",1,very high quality mouse smooth and light
