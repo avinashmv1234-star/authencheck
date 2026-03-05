@@ -1,20 +1,26 @@
-# Ignore Python virtual env
-venv/
-authencheck-env/
-
-# Ignore model files (TOO LARGE FOR GITHUB)
-model/saved_model/
-model/save_model/
-
-# Ignore training artifacts
+# Python
 __pycache__/
 *.pyc
-*.pkl
-*.bin
+*.pyo
+*.pyd
 
-# Ignore datasets
+# Virtual environments
+venv/
+env/
+
+# Large ML files
+saved_model/
+*.pt
+*.pth
+*.h5
+*.safetensors
+
+# Dataset
 dataset/raw/
-dataset/processed/
 
-# Ignore Chrome extension build files
-extension/*.zip
+# OS files
+.DS_Store
+Thumbs.db
+
+# VS Code
+.vscode/
