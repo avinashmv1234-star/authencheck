@@ -1,157 +1,281 @@
-console.log("AuthenCheck content script loaded 🔍");
+// extension/content.js
+// AuthenCheck content script - improved & resilient version
+// - Extracts reviews from page (JSON-LD preferred, else DOM selectors)
+// - Sends reviews to backend /predict endpoint (batched, limited concurrency)
+// - Adds a small widget & per-review badge
+// DEV: adjust BACKEND_URL for your environment.
 
-/* ---------------------------------------------------
-   1️⃣ Extract review TEXT + corresponding DOM element
----------------------------------------------------- */
-function getReviewBlocks() {
-    const selectors = [
-        "div[data-hook='review']",
-        "div.review",
-        "div.a-section.review"
-    ];
+console.log("AuthenCheck content script loaded");
 
-    for (let selector of selectors) {
-        const blocks = [...document.querySelectorAll(selector)];
-        if (blocks.length > 0) return blocks;
+const BACKEND_URL = "http://localhost:8000/predict"; // <-- change if needed
+const MAX_CONCURRENT_REQUESTS = 4; // avoid flooding backend
+const REQUEST_TIMEOUT_MS = 10000;   // per-request timeout
+
+/* ---------------------------
+   Utility helpers
+   --------------------------- */
+function sleep(ms) {
+  return new Promise(res => setTimeout(res, ms));
+}
+
+// Promise-based fetch with timeout
+async function fetchWithTimeout(url, opts = {}, timeout = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeout);
+  opts.signal = controller.signal;
+  try {
+    const res = await fetch(url, opts);
+    clearTimeout(id);
+    return res;
+  } catch (err) {
+    clearTimeout(id);
+    throw err;
+  }
+}
+
+// Simple concurrency-limited runner for an array of async tasks (pool)
+async function runWithPool(items, handler, poolSize = MAX_CONCURRENT_REQUESTS) {
+  const results = new Array(items.length);
+  let idx = 0;
+
+  async function worker() {
+    while (true) {
+      let i;
+      // get next index
+      if (idx < items.length) {
+        i = idx++;
+      } else {
+        break;
+      }
+      try {
+        results[i] = await handler(items[i], i);
+      } catch (err) {
+        results[i] = null;
+      }
     }
+  }
 
-    console.warn("❌ No review blocks found");
-    return [];
+  const workers = Array.from({ length: Math.min(poolSize, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
 }
 
-function extractReviewsWithElements() {
-    const blocks = getReviewBlocks();
-    const results = [];
-
-    blocks.forEach(block => {
-        const textEl =
-            block.querySelector("span[data-hook='review-body']") ||
-            block.querySelector("span.review-text-content span") ||
-            block.querySelector("div[data-hook='review-collapsed'] span");
-
-        if (textEl) {
-            const text = textEl.innerText.trim();
-            if (text.length > 2) {
-                results.push({ text, block });
-            }
-        }
-    });
-
-    return results;
-}
-
-/* ---------------------------------------------------
-   2️⃣ SEND to backend
----------------------------------------------------- */
-async function analyzeReview(text) {
+/* ---------------------------
+   Extraction: JSON-LD (preferred) and DOM fallbacks
+   --------------------------- */
+function extractFromJSONLD() {
+  const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
+  const reviews = [];
+  for (const s of scripts) {
     try {
-        const res = await fetch("http://127.0.0.1:8000/predict", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text })
-        });
-
-        if (!res.ok) return null;
-        return await res.json();
-
-    } catch (err) {
-        console.error("Fetch error:", err);
-        return null;
-    }
-}
-
-/* ---------------------------------------------------
-   3️⃣ WIDGET
----------------------------------------------------- */
-function createWidget() {
-    if (document.getElementById("authencheck-widget")) return;
-
-    const widget = document.createElement("div");
-    widget.id = "authencheck-widget";
-    widget.style = `
-        position: fixed;
-        top: 120px;
-        right: 20px;
-        z-index: 99999;
-        padding: 15px 20px;
-        background: #fff;
-        border: 2px solid #4CAF50;
-        border-radius: 10px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-        font-size: 15px;
-        font-weight: bold;
-        color: #333;
-    `;
-
-    widget.innerHTML = `
-        <div style="font-size:18px; margin-bottom:8px;">💬 AuthenCheck</div>
-        <span id="authen-status">Analyzing reviews...</span><br>
-        <span id="authen-summary" style="color:#777; font-size:13px;"></span>
-    `;
-
-    document.body.appendChild(widget);
-}
-
-function updateWidget(fake, genuine) {
-    document.getElementById("authen-status").innerText =
-        "Analysis complete ✔";
-    document.getElementById("authen-summary").innerText =
-        `Fake: ${fake} | Genuine: ${genuine}`;
-}
-
-/* ---------------------------------------------------
-   4️⃣ MAIN LOGIC
----------------------------------------------------- */
-async function annotateReviews() {
-    createWidget();
-
-    const pairs = extractReviewsWithElements();
-    if (pairs.length === 0) return;
-
-    let fakeCount = 0;
-    let genuineCount = 0;
-
-    // Send in parallel
-    const results = await Promise.all(
-        pairs.map(p => analyzeReview(p.text))
-    );
-
-    results.forEach((result, i) => {
-        if (!result) return;
-
-        const block = pairs[i].block;
-
-        const badge = document.createElement("div");
-        badge.style = `
-            padding: 6px 8px;
-            margin-top: 8px;
-            border-radius: 6px;
-            font-size: 13px;
-            font-weight: bold;
-            display: inline-block;
-        `;
-
-        if (result.prediction === "fake") {
-            fakeCount++;
-            badge.style.background = "#ffcccc";
-            badge.style.color = "#990000";
-            badge.innerText = `❌ Fake • Trust: ${result.trust_score}`;
-        } else {
-            genuineCount++;
-            badge.style.background = "#ccffcc";
-            badge.style.color = "#006600";
-            badge.innerText = `✅ Genuine • Trust: ${result.trust_score}`;
+      const data = JSON.parse(s.innerText);
+      const arr = Array.isArray(data) ? data : [data];
+      for (const obj of arr) {
+        const reviewNodes = obj.review || obj.reviews;
+        if (!reviewNodes) continue;
+        const list = Array.isArray(reviewNodes) ? reviewNodes : [reviewNodes];
+        for (const r of list) {
+          const text = r.reviewBody || r.description || r.review || r.comment;
+          if (text && text.trim().length > 5) {
+            reviews.push({ text: text.trim(), source: "json-ld" });
+          }
         }
-
-        block.appendChild(badge);
-    });
-
-    updateWidget(fakeCount, genuineCount);
+      }
+    } catch (e) {
+      // ignore bad JSON
+    }
+  }
+  return reviews;
 }
 
-/* ---------------------------------------------------
-   5️⃣ Start after load
----------------------------------------------------- */
-window.addEventListener("load", () => {
-    setTimeout(annotateReviews, 2500);
-});
+function getReviewBlocks() {
+  const selectors = [
+    "div[data-hook='review']",       // common Amazon
+    "div.review",                    // fallback
+    "div.a-section.review",          // another common
+    ".review-text",                  // generic
+    "div[data-test-target='reviews']"
+  ];
+  for (const sel of selectors) {
+    const nodes = Array.from(document.querySelectorAll(sel));
+    if (nodes.length > 0) return nodes;
+  }
+  return [];
+}
+
+function extractFromDOM() {
+  const blocks = getReviewBlocks();
+  const results = [];
+  for (const block of blocks) {
+    // try several selectors inside the block
+    const el =
+      block.querySelector("span[data-hook='review-body']") ||
+      block.querySelector("span.review-text-content") ||
+      block.querySelector("div[data-hook='review-collapsed'] span") ||
+      block.querySelector("div.reviewText") ||
+      block.querySelector("p") ||
+      block;
+    const t = el ? el.innerText.trim() : "";
+    if (t && t.length > 10) {
+      results.push({ text: t, blockElement: block, source: "dom" });
+    }
+  }
+  return results;
+}
+
+/* ---------------------------
+   UI: widget and badges
+   --------------------------- */
+function createWidget() {
+  if (document.getElementById("authencheck-widget")) return;
+
+  const widget = document.createElement("div");
+  widget.id = "authencheck-widget";
+  Object.assign(widget.style, {
+    position: "fixed",
+    right: "20px",
+    top: "120px",
+    zIndex: 999999,
+    padding: "12px 14px",
+    background: "#ffffff",
+    border: "1px solid #ddd",
+    borderRadius: "10px",
+    boxShadow: "0 6px 18px rgba(0,0,0,0.08)",
+    fontFamily: "Arial, sans-serif",
+    fontSize: "13px",
+    color: "#222"
+  });
+  widget.innerHTML = `
+    <div style="font-weight:700;margin-bottom:6px">AuthenCheck</div>
+    <div id="authen-status" style="color:#666;font-size:12px">Waiting to analyze...</div>
+    <div id="authen-summary" style="margin-top:8px;color:#444;font-size:13px"></div>
+  `;
+  document.body.appendChild(widget);
+}
+
+function updateWidget(status, summary) {
+  const s = document.getElementById("authen-status");
+  const sm = document.getElementById("authen-summary");
+  if (s) s.innerText = status;
+  if (sm) sm.innerText = summary || "";
+}
+
+function attachBadgeToBlock(block, prediction, trust_score) {
+  try {
+    const badge = document.createElement("div");
+    badge.className = "authen-badge";
+    badge.style.padding = "6px 8px";
+    badge.style.marginTop = "6px";
+    badge.style.display = "inline-block";
+    badge.style.borderRadius = "6px";
+    badge.style.fontSize = "12px";
+    badge.style.fontWeight = "600";
+    badge.style.boxShadow = "0 2px 6px rgba(0,0,0,0.08)";
+    if (prediction === "fake") {
+      badge.style.background = "#fff0f0";
+      badge.style.color = "#a00000";
+      badge.innerText = `✖ Fake · Trust ${trust_score}%`;
+    } else {
+      badge.style.background = "#f0fff4";
+      badge.style.color = "#0a7a00";
+      badge.innerText = `✔ Genuine · Trust ${trust_score}%`;
+    }
+
+    // attempt to append near the review meta; fallback to append at end of block
+    const meta = block.querySelector(".a-profile, .reviewer, .review-date, .review-meta") || block;
+    meta.appendChild(badge);
+  } catch (err) {
+    console.error("AuthenCheck: failed to attach badge", err);
+  }
+}
+
+/* ---------------------------
+   Core: analyze flow
+   --------------------------- */
+async function analyzeReviewText(text) {
+  if (!navigator.onLine) return null;
+  try {
+    const res = await fetchWithTimeout(BACKEND_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text })
+    });
+    if (!res.ok) {
+      console.warn("AuthenCheck: backend returned", res.status);
+      return null;
+    }
+    const data = await res.json();
+    // expect { prediction, confidence, trust_score, ... }
+    return data;
+  } catch (err) {
+    console.error("AuthenCheck fetch error:", err);
+    return null;
+  }
+}
+
+async function annotateReviews() {
+  createWidget();
+  updateWidget("Analyzing reviews...", "");
+
+  // prefer JSON-LD extraction (structured). If none, use DOM blocks.
+  let items = extractFromJSONLD();
+  let domExtras = [];
+  if (items.length === 0) {
+    domExtras = extractFromDOM();
+    // domExtras: {text, blockElement, source}
+    items = domExtras.map(x => ({ text: x.text }));
+  }
+
+  if (items.length === 0) {
+    updateWidget("No reviews found on this page.", "");
+    return;
+  }
+
+  // Map texts and save block references for DOM
+  const texts = items.map(i => i.text);
+  const blockRefs = domExtras.length ? domExtras.map(x => x.blockElement) : [];
+
+  // Run predictions with concurrency limit
+  const results = await runWithPool(texts, async (t, i) => {
+    // small random delay to avoid bursts
+    await sleep(Math.random() * 300);
+    const r = await analyzeReviewText(t);
+    return r; // may be null
+  }, MAX_CONCURRENT_REQUESTS);
+
+  // count and annotate
+  let fake = 0, genuine = 0;
+  for (let i = 0; i < results.length; ++i) {
+    const r = results[i];
+    if (!r) continue;
+    const pred = r.prediction;
+    const score = r.trust_score ?? Math.round((r.confidence ?? 0) * 100);
+    if (pred === "fake") fake++; else genuine++;
+    // attach badge only if we have a DOM block for this index
+    if (blockRefs[i]) attachBadgeToBlock(blockRefs[i], pred, score);
+  }
+
+  updateWidget("Analysis complete", `Fake: ${fake} • Genuine: ${genuine}`);
+}
+
+/* ---------------------------
+   Kick off after load & on SPA navigation
+   --------------------------- */
+function scheduleAnnotate(delay = 1200) {
+  // debounce: run once after delay
+  setTimeout(() => {
+    annotateReviews().catch(err => console.error("AuthenCheck annotate error:", err));
+  }, delay);
+}
+
+window.addEventListener("load", () => scheduleAnnotate(1500));
+
+// also listen to pushState/popState for SPA navigation on many e-commerce sites
+(function() {
+  const pushState = history.pushState;
+  history.pushState = function() {
+    pushState.apply(this, arguments);
+    scheduleAnnotate(900);
+  };
+  window.addEventListener("popstate", () => scheduleAnnotate(900));
+})();

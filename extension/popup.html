@@ -1,19 +1,78 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>AuthenCheck</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <img src="authencheck_icon.png" alt="logo" class="logo" onerror="this.style.display='none'"/>
+        <div class="brand-text">
+          <div class="title">AuthenCheck</div>
+          <div class="subtitle">AI Review Authentication</div>
+        </div>
+      </div>
 
-<h2>AuthenCheck</h2>
+      <div class="header-right">
+        <label class="toggle">
+          <input id="darkToggle" type="checkbox" />
+          <span class="slider"></span>
+        </label>
+        <small class="toggle-label">Dark</small>
+      </div>
+    </header>
 
-<textarea id="reviewInput" placeholder="Paste review text..."></textarea>
+    <section class="card input-card">
+      <h3>Analyze a review</h3>
+      <textarea id="reviewInput" placeholder="Paste review text here..."></textarea>
+      <div class="row">
+        <button id="analyzeBtn" class="primary">Run Analysis</button>
+        <button id="sampleBtn" class="ghost">Use Sample</button>
+      </div>
+      <p class="hint">Works best with sentences or short paragraphs describing product experience.</p>
+    </section>
 
-<button id="analyzeBtn">Analyze Review</button>
+    <section class="card result-card" id="resultCard" aria-hidden="true">
+      <div class="result-top">
+        <div id="resultBox" class="result-box">
+          <div class="empty-state">No analysis yet</div>
+        </div>
 
-<div id="result"></div>
+        <div class="overview">
+          <div class="overview-title">Session summary</div>
+          <div class="counts">
+            <div class="count-item">
+              <div class="count-number" id="genuineCount">0</div>
+              <div class="count-label">Genuine</div>
+            </div>
+            <div class="count-item">
+              <div class="count-number" id="fakeCount">0</div>
+              <div class="count-label">Fake</div>
+            </div>
+          </div>
 
-<script src="popup.js"></script>
+          <div class="chart-wrap" aria-hidden="false">
+            <svg id="miniChart" viewBox="0 0 200 60" preserveAspectRatio="xMinYMid meet"></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="result-footer">
+        <small id="lastUpdated" class="muted">Last: —</small>
+        <button id="clearBtn" class="link">Clear</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <small>© AuthenCheck • Local analysis</small>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
 </body>
 </html>

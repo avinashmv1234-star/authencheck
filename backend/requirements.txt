@@ -1,9 +1,27 @@
+# Backend / API
 fastapi
-uvicorn
-transformers
-torch
-pydantic
+uvicorn[standard]
 python-multipart
-beautifulsoup4
+pydantic
+
+# Model & Training
+torch
+transformers
+scikit-learn
+pandas
+numpy
+tqdm
+
+# Scraper
 requests
+beautifulsoup4
 lxml
+
+# Unicode normalization (optional but recommended)
+Unidecode
+
+# CORS support in FastAPI
+fastapi[all]
+
+# To avoid warnings or missing packages
+joblib

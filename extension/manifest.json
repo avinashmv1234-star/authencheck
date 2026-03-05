@@ -1,20 +1,47 @@
 {
   "manifest_version": 3,
   "name": "AuthenCheck",
-  "version": "1.0",
-  "description": "Fake review detector using DistilBERT",
-  "permissions": ["activeTab", "scripting"],
-  "host_permissions": ["http://127.0.0.1:8000/*"],
+  "version": "1.0.0",
+  "description": "Detect fake reviews using the AuthenCheck backend.",
+
+  "icons": {
+    "16": "authencheck_icon.png",
+    "48": "authencheck_icon.png",
+    "128": "authencheck_icon.png"
+  },
+
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+
+  "host_permissions": [
+    "https://*.amazon.com/*",
+    "https://*.amazon.in/*",
+    "https://www.flipkart.com/*",
+    "http://localhost:8000/*"
+  ],
+
   "content_scripts": [
     {
       "matches": [
-        "*://*.amazon.com/*",
-        "*://*.amazon.in/*"
+        "https://*.amazon.com/*",
+        "https://*.amazon.in/*",
+        "https://www.flipkart.com/*"
       ],
-      "js": ["content.js"]
+      "js": ["content.js"],
+      "run_at": "document_idle"
     }
   ],
+
   "action": {
-    "default_popup": "popup.html"
+    "default_title": "AuthenCheck",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "authencheck_icon.png",
+      "48": "authencheck_icon.png",
+      "128": "authencheck_icon.png"
+    }
   }
 }
